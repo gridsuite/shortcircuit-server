@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.zip.ZipInputStream;
-import static com.vladmihalcea.sql.SQLStatementCountValidator.*;
+import static io.hypersistence.utils.jdbc.validator.SQLStatementCountValidator.*;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
@@ -92,7 +92,7 @@ public final class TestUtils {
         }
     }
 
-    public static void assertRequestsCount(long select, long insert, long update, long delete) {
+    public static void assertRequestsCount(int select, int insert, int update, int delete) {
         assertSelectCount(select);
         assertInsertCount(insert);
         assertUpdateCount(update);
