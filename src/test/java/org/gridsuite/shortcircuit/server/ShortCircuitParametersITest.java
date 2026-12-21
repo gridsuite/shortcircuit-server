@@ -10,8 +10,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.assertj.core.api.WithAssertions;
 import org.gridsuite.computation.service.NotificationService;
-import org.gridsuite.filter.identifierlistfilter.FilterEquipments;
-import org.gridsuite.filter.identifierlistfilter.IdentifiableAttributes;
+import org.gridsuite.filter.dto.identifierlistfilter.FilterEquipments;
+import org.gridsuite.filter.dto.identifierlistfilter.IdentifiableAttributes;
 import org.gridsuite.shortcircuit.server.dto.FilterElements;
 import org.gridsuite.shortcircuit.server.dto.ShortCircuitParametersInfos;
 import org.gridsuite.shortcircuit.server.dto.ShortCircuitPredefinedConfiguration;
@@ -35,8 +35,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.skyscreamer.jsonassert.JSONAssert;
 import org.skyscreamer.jsonassert.JSONCompareMode;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageHeaders;
@@ -402,7 +402,7 @@ class ShortCircuitParametersITest implements WithAssertions {
             )
             .specificParametersPerProvider(Map.of())
             .build());
-        mockMvc.perform(put("/v1/parameters/{id}", pUuid)).andDo(log()).andExpectAll(
+        mockMvc.perform(put("/v1/parameters/{id}/reset", pUuid)).andDo(log()).andExpectAll(
             status().isOk(),
             content().bytes(new byte[0])
         );
@@ -512,7 +512,8 @@ class ShortCircuitParametersITest implements WithAssertions {
             Arguments.of(post("/v1/parameters"), status().isUnsupportedMediaType(), true, 415),
             Arguments.of(post("/v1/parameters").contentType(MediaType.TEXT_PLAIN).content("{}"), status().isUnsupportedMediaType(), true, 415),
             Arguments.of(post("/v1/parameters/{parametersUuid}/duplicate", UUID.randomUUID()), status().isNotFound(), false, null),
-            Arguments.of(put("/v1/parameters/{parametersUuid}", UUID.randomUUID()), status().isNotFound(), false, null)
+            Arguments.of(put("/v1/parameters/{parametersUuid}", UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON).content("{}"), status().isNotFound(), false, null),
+            Arguments.of(put("/v1/parameters/{parametersUuid}/reset", UUID.randomUUID()), status().isNotFound(), false, null)
         );
     }
 }
