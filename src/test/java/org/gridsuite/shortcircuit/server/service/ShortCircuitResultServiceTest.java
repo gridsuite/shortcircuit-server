@@ -10,14 +10,18 @@ import com.powsybl.contingency.violations.LimitViolation;
 import com.powsybl.contingency.violations.LimitViolationType;
 import com.powsybl.shortcircuit.*;
 import com.vladmihalcea.sql.SQLStatementCountValidator;
+import org.gridsuite.computation.dto.shortcircuit.EnrichedShortCircuitResult;
+import org.gridsuite.shortcircuit.server.entities.FaultResultEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.gridsuite.shortcircuit.server.TestUtils.MOCK_RUN_CONTEXT;
 import static org.gridsuite.shortcircuit.server.TestUtils.assertRequestsCount;
 
@@ -46,6 +50,35 @@ class ShortCircuitResultServiceTest {
     }
 
     @Test
+    void insertEnrichedResultPersistsPerBusLimits() {
+        FaultResult fault = new MagnitudeFaultResult(new BusFault("bus1", "ELEMENT_ID"), 80.0,
+                List.of(), List.of(), 50.0, FaultResult.Status.SUCCESS);
+        EnrichedShortCircuitResult enriched = new EnrichedShortCircuitResult(new ShortCircuitAnalysisResult(List.of(fault)), null,
+                java.util.Map.of("bus1", new EnrichedShortCircuitResult.ShortCircuitLimit("VL1", 10.0, 100.0)));
+
+        shortCircuitAnalysisResultRepository.insertEnriched(RESULT_UUID, enriched, "OK");
+
+        FaultResultEntity storedFault = shortCircuitAnalysisResultRepository.findFullResults(RESULT_UUID).orElseThrow()
+                .getFaultResults().iterator().next();
+        assertThat(storedFault.getFault().getVoltageLevelId()).isEqualTo("VL1");
+        assertThat(storedFault.getIpMin()).isEqualTo(10.0);
+        assertThat(storedFault.getIpMax()).isEqualTo(100.0);
+        assertThat(storedFault.getDeltaCurrentIpMin()).isEqualTo(40.0);
+        assertThat(storedFault.getDeltaCurrentIpMax()).isEqualTo(-50.0);
+    }
+
+    @Test
+    void insertEnrichedResultPersistsEmptyFaultList() {
+        var enriched = new EnrichedShortCircuitResult(new ShortCircuitAnalysisResult(List.of()), null, Map.of());
+
+        shortCircuitAnalysisResultRepository.insertEnriched(RESULT_UUID, enriched, "COMPLETED");
+
+        assertThat(shortCircuitAnalysisResultRepository.findFullResults(RESULT_UUID)).isPresent();
+        assertThat(shortCircuitAnalysisResultRepository.findFullResults(RESULT_UUID).orElseThrow().getFaultResults()).isEmpty();
+        assertThat(shortCircuitAnalysisResultRepository.findStatus(RESULT_UUID).name()).isEqualTo("COMPLETED");
+    }
+
+    @Test
     void deleteResultTest() {
         final FaultResult fault1 = new MagnitudeFaultResult(new BusFault("VLHV1_0", "ELEMENT_ID_1"), 17.0,
                 List.of(), List.of(LIMIT_VIOLATION_1, LIMIT_VIOLATION_2),
@@ -58,7 +91,7 @@ class ShortCircuitResultServiceTest {
                 49.3, FaultResult.Status.SUCCESS);
 
         ShortCircuitAnalysisResult results = new ShortCircuitAnalysisResult(List.of(fault1, fault2, fault3));
-        shortCircuitAnalysisResultRepository.insert(RESULT_UUID, results, MOCK_RUN_CONTEXT.getBusId(), MOCK_RUN_CONTEXT.getShortCircuitLimits(), "OK");
+        shortCircuitAnalysisResultRepository.insert(RESULT_UUID, results, MOCK_RUN_CONTEXT.getBusId(), Map.of(), "OK");
         SQLStatementCountValidator.reset();
 
         shortCircuitAnalysisResultRepository.delete(RESULT_UUID);

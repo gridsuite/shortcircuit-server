@@ -6,18 +6,12 @@
  */
 package org.gridsuite.shortcircuit.server.service;
 
-import com.powsybl.commons.PowsyblException;
-import com.powsybl.commons.config.PlatformConfig;
-import com.powsybl.commons.extensions.Extension;
-import com.powsybl.shortcircuit.ShortCircuitAnalysisProvider;
-import com.powsybl.shortcircuit.ShortCircuitParameters;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.mutable.MutableLong;
 import org.gridsuite.computation.dto.ReportInfos;
 import org.gridsuite.computation.service.AbstractComputationRunContext;
-import org.gridsuite.shortcircuit.server.dto.ShortCircuitLimits;
 import org.gridsuite.shortcircuit.server.dto.ShortCircuitParametersValues;
 import java.util.*;
 
@@ -26,11 +20,11 @@ import java.util.*;
  */
 @Getter
 public class ShortCircuitRunContext extends AbstractComputationRunContext<ShortCircuitParametersValues> {
-    @Setter
-    private Map<String, ShortCircuitLimits> shortCircuitLimits = new HashMap<>();
     private final String busId;
     @Setter
     private List<String> voltageLevelsWithWrongIsc = new ArrayList<>();
+    @Setter
+    private boolean missingShortCircuitData;
     private final UUID parametersUuid;
     private final UUID resultUuid;
 
@@ -52,21 +46,4 @@ public class ShortCircuitRunContext extends AbstractComputationRunContext<ShortC
         this.resultUuid = resultUuid;
     }
 
-    public ShortCircuitParameters buildParameters() {
-        ShortCircuitParameters params = getParameters() == null || getParameters().getCommonParameters() == null ?
-                ShortCircuitParameters.load() : getParameters().getCommonParameters();
-        if (getParameters() == null || getParameters().getSpecificParameters() == null || getParameters().getSpecificParameters().isEmpty()) {
-            return params; // no specific ShortCircuit params
-        }
-        ShortCircuitAnalysisProvider scProvider = ShortCircuitAnalysisProvider.findAll().stream()
-                .filter(p -> p.getName().equals(getProvider()))
-                .findFirst().orElseThrow(() -> new PowsyblException("ShortCircuit provider not found " + getProvider()));
-
-        Extension<ShortCircuitParameters> specificParametersExtension = scProvider.loadSpecificParameters(PlatformConfig.defaultConfig())
-                .orElseThrow(() -> new PowsyblException("Cannot add specific shortcircuit parameters with provider " + getProvider()));
-        params.addExtension((Class) specificParametersExtension.getClass(), specificParametersExtension);
-        scProvider.updateSpecificParameters(specificParametersExtension, getParameters().getSpecificParameters());
-
-        return params;
-    }
 }

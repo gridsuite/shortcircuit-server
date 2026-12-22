@@ -26,6 +26,7 @@ import com.powsybl.network.store.iidm.impl.NetworkFactoryImpl;
 import com.powsybl.shortcircuit.*;
 import org.gridsuite.computation.dto.GlobalFilter;
 import org.gridsuite.computation.dto.ResourceFilterDTO;
+import org.gridsuite.computation.dto.shortcircuit.EnrichedShortCircuitResult;
 import org.gridsuite.computation.service.ReportService;
 import org.gridsuite.computation.service.UuidGeneratorService;
 import org.gridsuite.shortcircuit.server.dto.ShortCircuitAnalysisStatus;
@@ -182,18 +183,6 @@ class ShortCircuitAnalysisControllerTest {
         static final ShortCircuitAnalysisResult RESULT_NO_SHORT_CIRCUIT_DATA = new ShortCircuitAnalysisResult(List.of(FAULT_NO_SHORT_CIRCUIT_DATA));
     }
 
-    private static final class ShortCircuitAnalysisProviderMock implements ShortCircuitAnalysisProvider {
-        @Override
-        public String getName() {
-            return "ShortCircuitAnalysisMock";
-        }
-
-        @Override
-        public String getVersion() {
-            return "1";
-        }
-    }
-
     // Destinations
     private final String shortCircuitAnalysisDebugDestination = "shortcircuitanalysis.debug";
     private final String shortCircuitAnalysisResultDestination = "shortcircuitanalysis.result";
@@ -293,6 +282,12 @@ class ShortCircuitAnalysisControllerTest {
         }
     }
 
+    private MockedStatic<ShortCircuitAnalysis> mockAnalysis() {
+        MockedStatic<ShortCircuitAnalysis> analysis = Mockito.mockStatic(ShortCircuitAnalysis.class);
+        analysis.when(() -> ShortCircuitAnalysis.find(any())).thenReturn(runner);
+        return analysis;
+    }
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.initMocks(this);
@@ -345,11 +340,10 @@ class ShortCircuitAnalysisControllerTest {
 
     @Test
     void runTest() throws Exception {
-        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = Mockito.mockStatic(ShortCircuitAnalysis.class)) {
+        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = mockAnalysis()) {
 
-            shortCircuitAnalysisMockedStatic.when(() -> ShortCircuitAnalysis.runAsync(eq(network), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
-                    any(ReportNode.class)))
-                .thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_MAGNITUDE_FULL));
+            when(runner.runAsync(eq(network), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
+                    any(ReportNode.class))).thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_MAGNITUDE_FULL));
             shortCircuitAnalysisMockedStatic.when(ShortCircuitAnalysis::find).thenReturn(runner);
             when(runner.getName()).thenReturn("providerTest");
 
@@ -514,10 +508,9 @@ class ShortCircuitAnalysisControllerTest {
 
     @Test
     void runWithDebugTest() throws Exception {
-        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = Mockito.mockStatic(ShortCircuitAnalysis.class)) {
-            shortCircuitAnalysisMockedStatic.when(() -> ShortCircuitAnalysis.runAsync(eq(network), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
-                    any(ReportNode.class)))
-                    .thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_MAGNITUDE_FULL));
+        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = mockAnalysis()) {
+            when(runner.runAsync(eq(network), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
+                    any(ReportNode.class))).thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_MAGNITUDE_FULL));
             shortCircuitAnalysisMockedStatic.when(ShortCircuitAnalysis::find).thenReturn(runner);
             when(runner.getName()).thenReturn("providerTest");
 
@@ -570,10 +563,9 @@ class ShortCircuitAnalysisControllerTest {
 
     @Test
     void runOneBusWithDebugTest() throws Exception {
-        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = Mockito.mockStatic(ShortCircuitAnalysis.class)) {
-            shortCircuitAnalysisMockedStatic.when(() -> ShortCircuitAnalysis.runAsync(eq(network), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
-                    any(ReportNode.class)))
-                    .thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_MAGNITUDE_FULL));
+        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = mockAnalysis()) {
+            when(runner.runAsync(eq(network), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
+                    any(ReportNode.class))).thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_MAGNITUDE_FULL));
             shortCircuitAnalysisMockedStatic.when(ShortCircuitAnalysis::find).thenReturn(runner);
             when(runner.getName()).thenReturn("providerTest");
 
@@ -627,11 +619,10 @@ class ShortCircuitAnalysisControllerTest {
 
     @Test
     void testDeterministicResults() throws Exception {
-        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = Mockito.mockStatic(ShortCircuitAnalysis.class)) {
+        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = mockAnalysis()) {
 
-            shortCircuitAnalysisMockedStatic.when(() -> ShortCircuitAnalysis.runAsync(eq(network), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
-                    any(ReportNode.class)))
-                    .thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_MAGNITUDE_FULL2));
+            when(runner.runAsync(eq(network), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
+                    any(ReportNode.class))).thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_MAGNITUDE_FULL2));
             shortCircuitAnalysisMockedStatic.when(ShortCircuitAnalysis::find).thenReturn(runner);
             when(runner.getName()).thenReturn("providerTest");
 
@@ -690,10 +681,9 @@ class ShortCircuitAnalysisControllerTest {
 
     @Test
     void runWithBusIdTest() throws Exception {
-        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = Mockito.mockStatic(ShortCircuitAnalysis.class)) {
-            shortCircuitAnalysisMockedStatic.when(() -> ShortCircuitAnalysis.runAsync(eq(network), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
-                    any(ReportNode.class)))
-                .thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_FORTESCUE_FULL));
+        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = mockAnalysis()) {
+            when(runner.runAsync(eq(network), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
+                    any(ReportNode.class))).thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_FORTESCUE_FULL));
             shortCircuitAnalysisMockedStatic.when(ShortCircuitAnalysis::find).thenReturn(runner);
             when(runner.getName()).thenReturn("providerTest");
 
@@ -750,10 +740,9 @@ class ShortCircuitAnalysisControllerTest {
 
     @Test
     void runWithBusBarSectionIdTest() throws Exception {
-        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = Mockito.mockStatic(ShortCircuitAnalysis.class)) {
-            shortCircuitAnalysisMockedStatic.when(() -> ShortCircuitAnalysis.runAsync(eq(nodeBreakerNetwork), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
-                    any(ReportNode.class)))
-                .thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_FORTESCUE_FULL));
+        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = mockAnalysis()) {
+            when(runner.runAsync(eq(nodeBreakerNetwork), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
+                    any(ReportNode.class))).thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_FORTESCUE_FULL));
             shortCircuitAnalysisMockedStatic.when(ShortCircuitAnalysis::find).thenReturn(runner);
             when(runner.getName()).thenReturn("providerTest");
 
@@ -790,10 +779,9 @@ class ShortCircuitAnalysisControllerTest {
 
     @Test
     void runWithBusBarSectionIdAndErrorTest() throws Exception {
-        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = Mockito.mockStatic(ShortCircuitAnalysis.class)) {
-            shortCircuitAnalysisMockedStatic.when(() -> ShortCircuitAnalysis.runAsync(eq(nodeBreakerNetwork), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
-                    any(ReportNode.class)))
-                .thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_MAGNITUDE_FULL));
+        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = mockAnalysis()) {
+            when(runner.runAsync(eq(nodeBreakerNetwork), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
+                    any(ReportNode.class))).thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_MAGNITUDE_FULL));
 
             MvcResult result = mockMvc.perform(post(
                     "/" + VERSION + "/networks/{networkUuid}/run-and-save?reportType=OneBusShortCircuitAnalysis&receiver=me&variantId=" + NODE_BREAKER_NETWORK_VARIANT_ID, NODE_BREAKER_NETWORK_UUID)
@@ -822,10 +810,9 @@ class ShortCircuitAnalysisControllerTest {
         // for now, we need to run it with a different resultUuid
         given(uuidGeneratorService.generate()).willReturn(RESULT_UUID_TO_STOP);
         when(shortCircuitAnalysisResultService.findStatus(RESULT_UUID_TO_STOP)).thenReturn(ShortCircuitAnalysisStatus.RUNNING);
-        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = Mockito.mockStatic(ShortCircuitAnalysis.class)) {
-            shortCircuitAnalysisMockedStatic.when(() -> ShortCircuitAnalysis.runAsync(eq(network), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
-                    any(ReportNode.class)))
-                    .thenReturn(CompletableFuture.completedFuture(RESULT));
+        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = mockAnalysis()) {
+            when(runner.runAsync(eq(network), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
+                    any(ReportNode.class))).thenReturn(CompletableFuture.completedFuture(RESULT));
             shortCircuitAnalysisMockedStatic.when(ShortCircuitAnalysis::find).thenReturn(runner);
             when(runner.getName()).thenReturn("providerTest");
 
@@ -885,10 +872,9 @@ class ShortCircuitAnalysisControllerTest {
 
     @Test
     void testGetBranchSides() throws Exception {
-        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = Mockito.mockStatic(ShortCircuitAnalysis.class)) {
-            shortCircuitAnalysisMockedStatic.when(() -> ShortCircuitAnalysis.runAsync(eq(network), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
-                    any(ReportNode.class)))
-                    .thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_FORTESCUE_FULL));
+        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = mockAnalysis()) {
+            when(runner.runAsync(eq(network), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
+                    any(ReportNode.class))).thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_FORTESCUE_FULL));
             shortCircuitAnalysisMockedStatic.when(ShortCircuitAnalysis::find).thenReturn(runner);
             when(runner.getName()).thenReturn("providerTest");
 
@@ -941,10 +927,9 @@ class ShortCircuitAnalysisControllerTest {
 
     @Test
     void runWithReportTest() throws Exception {
-        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = TestUtils.injectShortCircuitAnalysisProvider(new ShortCircuitAnalysisProviderMock())) {
-            shortCircuitAnalysisMockedStatic.when(() -> ShortCircuitAnalysis.runAsync(eq(network), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
-                    any(ReportNode.class)))
-                    .thenReturn(CompletableFuture.completedFuture(RESULT));
+        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = mockAnalysis()) {
+            when(runner.runAsync(eq(network), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
+                    any(ReportNode.class))).thenReturn(CompletableFuture.completedFuture(RESULT));
 
             mockMvc.perform(post(
                             "/" + VERSION + "/networks/{networkUuid}/run-and-save?reporterId=myReporter&receiver=me&reportType=AllBusesShortCircuitAnalysis&reportUuid=" + REPORT_UUID + "&variantId="
@@ -966,16 +951,14 @@ class ShortCircuitAnalysisControllerTest {
 
     @Test
     void runWithNoShortCircuitDataTest() throws Exception {
-        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = TestUtils.injectShortCircuitAnalysisProvider(new ShortCircuitAnalysisProviderMock())) {
-            shortCircuitAnalysisMockedStatic.when(() ->
-                ShortCircuitAnalysis.runAsync(
+        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = mockAnalysis()) {
+            when(runner.runAsync(
                     eq(networkWithoutShortcircuitData),
                     anyList(),
                     any(ShortCircuitParameters.class),
                     any(ComputationManager.class),
                     anyList(),
-                    any(ReportNode.class)))
-                .thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_NO_SHORT_CIRCUIT_DATA));
+                    any(ReportNode.class))).thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_NO_SHORT_CIRCUIT_DATA));
 
             mockMvc.perform(
                 post(
@@ -1002,13 +985,11 @@ class ShortCircuitAnalysisControllerTest {
 
     @Test
     void checkShortCircuitLimitsTest() throws Exception {
-        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = Mockito.mockStatic(ShortCircuitAnalysis.class)) {
-            shortCircuitAnalysisMockedStatic.when(() -> ShortCircuitAnalysis.runAsync(eq(network), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
-                    any(ReportNode.class)))
-                    .thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_MAGNITUDE_FULL));
-            shortCircuitAnalysisMockedStatic.when(() -> ShortCircuitAnalysis.runAsync(eq(network1), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
-                    any(ReportNode.class)))
-                    .thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_MAGNITUDE_FULL));
+        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = mockAnalysis()) {
+            when(runner.runAsync(eq(network), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
+                    any(ReportNode.class))).thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_MAGNITUDE_FULL));
+            when(runner.runAsync(eq(network1), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(),
+                    any(ReportNode.class))).thenReturn(CompletableFuture.completedFuture(ShortCircuitAnalysisResultMock.RESULT_MAGNITUDE_FULL));
             shortCircuitAnalysisMockedStatic.when(ShortCircuitAnalysis::find).thenReturn(runner);
             when(runner.getName()).thenReturn("providerTest");
 
@@ -1086,4 +1067,43 @@ class ShortCircuitAnalysisControllerTest {
             eq(ShortCircuitAnalysisStatus.COMPLETED.name())
         );
     }
+
+    @Test
+    void saveEnrichedResultTest() throws Exception {
+        ShortCircuitAnalysisResult shortCircuitResult = mock(ShortCircuitAnalysisResult.class);
+        EnrichedShortCircuitResult enrichedResult = new EnrichedShortCircuitResult(shortCircuitResult, null,
+                Map.of("bus1", new EnrichedShortCircuitResult.ShortCircuitLimit("VL1", 10.5, 200.0),
+                        "bus2", new EnrichedShortCircuitResult.ShortCircuitLimit("VL2", Double.NaN, Double.NaN)));
+
+        doNothing().when(shortCircuitAnalysisResultService).insertEnriched(
+                RESULT_UUID, enrichedResult, ShortCircuitAnalysisStatus.COMPLETED.name());
+
+        mockMvc.perform(
+                post("/" + VERSION + "/results/{resultUuid}/enriched", RESULT_UUID)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(enrichedResult))
+            ).andExpect(status().isCreated());
+
+        verify(shortCircuitAnalysisResultService).insertEnriched(
+                eq(RESULT_UUID), any(EnrichedShortCircuitResult.class), eq(ShortCircuitAnalysisStatus.COMPLETED.name()));
+    }
+
+    @Test
+    void saveEnrichedResultWithNoShortCircuitDataSetsFailedStatus() throws Exception {
+        ShortCircuitAnalysisResult result = new ShortCircuitAnalysisResult(List.of(
+                new FailedFaultResult(new BusFault("bus1", "bus1"), FaultResult.Status.NO_SHORT_CIRCUIT_DATA)));
+        EnrichedShortCircuitResult enrichedResult = new EnrichedShortCircuitResult(result, null, Map.of());
+        doNothing().when(shortCircuitAnalysisResultService).insertEnriched(
+                eq(RESULT_UUID), any(EnrichedShortCircuitResult.class), eq(ShortCircuitAnalysisStatus.FAILED.name()));
+
+        mockMvc.perform(
+                post("/" + VERSION + "/results/{resultUuid}/enriched", RESULT_UUID)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(enrichedResult))
+            ).andExpect(status().isCreated());
+
+        verify(shortCircuitAnalysisResultService).insertEnriched(
+                eq(RESULT_UUID), any(EnrichedShortCircuitResult.class), eq(ShortCircuitAnalysisStatus.FAILED.name()));
+    }
+
 }
