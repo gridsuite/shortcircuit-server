@@ -7,8 +7,10 @@
 package org.gridsuite.shortcircuit.server;
 
 import com.powsybl.commons.parameters.Parameter;
+import com.powsybl.shortcircuit.ShortCircuitParameters;
 import lombok.NonNull;
 import org.assertj.core.api.WithAssertions;
+import org.gridsuite.computation.dto.shortcircuit.PreparedShortCircuitParameters;
 import org.gridsuite.shortcircuit.server.dto.ShortCircuitParametersInfos;
 import org.gridsuite.shortcircuit.server.service.ShortCircuitParametersService;
 import org.junit.jupiter.api.AfterEach;
@@ -83,6 +85,29 @@ class ShortCircuitParametersControllerTest implements WithAssertions {
         final ArgumentCaptor<UUID> uuidCaptor = ArgumentCaptor.forClass(UUID.class);
         verify(shortCircuitParametersService).getParameters(uuidCaptor.capture());
         assertThat(uuidCaptor.getValue()).isEqualTo(arg);
+    }
+
+    @Test
+    void testGetPreparedParameters() throws Exception {
+        UUID parametersUuid = UUID.randomUUID();
+        PreparedShortCircuitParameters prepared = new PreparedShortCircuitParameters("provider", new ShortCircuitParameters(), Map.of());
+        when(shortCircuitParametersService.getPreparedParameters(parametersUuid)).thenReturn(Optional.of(prepared));
+
+        mockMvc.perform(get("/v1/parameters/{pUuid}/prepared", parametersUuid))
+                .andExpectAll(status().isOk(), content().contentType(MediaType.APPLICATION_JSON));
+
+        verify(shortCircuitParametersService).getPreparedParameters(parametersUuid);
+    }
+
+    @Test
+    void testGetPreparedParametersNotFound() throws Exception {
+        UUID parametersUuid = UUID.randomUUID();
+        when(shortCircuitParametersService.getPreparedParameters(parametersUuid)).thenReturn(Optional.empty());
+
+        mockMvc.perform(get("/v1/parameters/{pUuid}/prepared", parametersUuid))
+                .andExpect(status().isNotFound());
+
+        verify(shortCircuitParametersService).getPreparedParameters(parametersUuid);
     }
 
     @Test

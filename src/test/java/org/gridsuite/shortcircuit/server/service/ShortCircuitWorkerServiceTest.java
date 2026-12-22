@@ -98,6 +98,7 @@ class ShortCircuitWorkerServiceTest implements WithAssertions {
         final ShortCircuitRunContext runContext = ShortCircuitRunContext.builder()
             .networkUuid(networkUuid)
             .parameters(ShortCircuitParametersValues.builder().build())
+            .provider("configured-provider")
             .reportInfos(new ReportInfos(reportUuid, reporterId, "AllBusesShortCircuitAnalysis"))
             .debug(false)
             .build();
@@ -109,15 +110,15 @@ class ShortCircuitWorkerServiceTest implements WithAssertions {
 
         try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = TestUtils.injectShortCircuitAnalysisProvider(providerMock);
              MockedStatic<ShortCircuitResultContext> shortCircuitResultContextMockedStatic = mockStatic(ShortCircuitResultContext.class)) {
-            shortCircuitAnalysisMockedStatic.when(() -> ShortCircuitAnalysis.runAsync(any(), anyList(), any(), any(), anyList(), any()))
-                    .thenAnswer(invocation -> CompletableFuture.completedFuture(analysisResult));
             shortCircuitResultContextMockedStatic.when(() -> ShortCircuitResultContext.fromMessage(message, objectMapper)).thenReturn(resultContext);
             when(networkStoreService.getNetwork(eq(networkUuid), any(PreloadingStrategy.class))).thenReturn(network);
+            when(executionService.getComputationManager()).thenReturn(mock(ComputationManager.class));
             when(network.getVariantManager()).thenReturn(variantManager);
             when(network.getBusView()).thenReturn(busViewMocked);
             when(busViewMocked.getBusStream()).thenAnswer(invocation -> Stream.empty());
             when(reportMapperService.map(any(ReportNode.class), any(ShortCircuitRunContext.class))).thenReturn(reportNode);
             workerService.consumeRun().accept(message);
+            shortCircuitAnalysisMockedStatic.verify(() -> ShortCircuitAnalysis.find("configured-provider"));
             verify(reportMapperService, times(1)).map(any(ReportNode.class), any(ShortCircuitRunContext.class));
             verify(reportService, times(1)).sendReport(reportUuid, reportNode);
         }
@@ -173,7 +174,7 @@ class ShortCircuitWorkerServiceTest implements WithAssertions {
             shortCircuitResultContextMockedStatic.when(() -> ShortCircuitResultContext.fromMessage(message, objectMapper)).thenReturn(resultContext);
             final var run = workerService.consumeRun();
             String errorMessage = assertThrows(ComputationRunException.class, () -> run.accept(message)).getMessage();
-            assertThat(errorMessage).contains("ShortCircuit provider not found null");
+            assertThat(errorMessage).contains("Short circuit provider not found null");
         }
     }
 

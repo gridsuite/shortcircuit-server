@@ -15,7 +15,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AllArgsConstructor;
 import org.gridsuite.computation.dto.ReportInfos;
+import org.gridsuite.computation.dto.shortcircuit.EnrichedShortCircuitResult;
 import org.gridsuite.computation.service.UuidGeneratorService;
+import org.gridsuite.computation.shortcircuit.ShortCircuitPostprocessor;
 import org.gridsuite.shortcircuit.server.dto.*;
 import org.gridsuite.shortcircuit.server.service.ShortCircuitAnalysisResultService;
 import org.gridsuite.shortcircuit.server.service.ShortCircuitRunContext;
@@ -245,6 +247,17 @@ public class ShortCircuitController {
             Map.of(),
             ShortCircuitAnalysisStatus.COMPLETED.name()
         );
+        return ResponseEntity.status(HttpStatus.CREATED).build();
+    }
+
+    @PostMapping(value = "/results/{resultUuid}/enriched", produces = APPLICATION_JSON_VALUE, consumes = APPLICATION_JSON_VALUE)
+    @Operation(summary = "Save enriched short circuit results")
+    @ApiResponses(value = {@ApiResponse(responseCode = "201", description = "The enriched short circuit results have been saved")})
+    public ResponseEntity<Void> saveEnrichedResult(@Parameter(description = "Result UUID") @PathVariable("resultUuid") UUID resultUuid,
+                                                   @RequestBody EnrichedShortCircuitResult result) {
+        String status = result.busId() == null && ShortCircuitPostprocessor.hasNoShortCircuitData(result.result())
+                ? ShortCircuitAnalysisStatus.FAILED.name() : ShortCircuitAnalysisStatus.COMPLETED.name();
+        shortCircuitAnalysisResultService.insertEnriched(resultUuid, result, status);
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 }

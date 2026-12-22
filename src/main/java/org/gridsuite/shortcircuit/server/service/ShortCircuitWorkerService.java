@@ -9,15 +9,15 @@ package org.gridsuite.shortcircuit.server.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.powsybl.commons.report.ReportNode;
 import com.powsybl.iidm.network.*;
-import com.powsybl.iidm.network.extensions.IdentifiableShortCircuit;
 import com.powsybl.network.store.client.NetworkStoreService;
 import com.powsybl.network.store.client.PreloadingStrategy;
 import com.powsybl.shortcircuit.*;
 import org.gridsuite.computation.s3.ComputationS3Service;
 import org.gridsuite.computation.service.*;
+import org.gridsuite.computation.shortcircuit.ShortCircuitPostprocessor;
+import org.gridsuite.computation.shortcircuit.ShortCircuitPreprocessor;
 import org.gridsuite.shortcircuit.server.PropertyServerNameProvider;
 import org.gridsuite.shortcircuit.server.dto.ShortCircuitAnalysisStatus;
-import org.gridsuite.shortcircuit.server.dto.ShortCircuitLimits;
 import org.gridsuite.shortcircuit.server.dto.ShortCircuitParametersValues;
 import org.gridsuite.shortcircuit.server.error.ShortCircuitException;
 import org.gridsuite.shortcircuit.server.report.ReportMapperService;
@@ -30,8 +30,6 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import static org.gridsuite.shortcircuit.server.error.ShortcircuitBusinessErrorCode.*;
 import static org.gridsuite.shortcircuit.server.service.ShortCircuitResultContext.HEADER_BUS_ID;
@@ -72,31 +70,19 @@ public class ShortCircuitWorkerService extends AbstractWorkerService<ShortCircui
 
     @Override
     protected void saveResult(Network network, AbstractResultContext<ShortCircuitRunContext> resultContext, ShortCircuitAnalysisResult result) {
-        resultService.insert(resultContext.getResultUuid(),
-                result,
-                resultContext.getRunContext().getBusId(),
-                resultContext.getRunContext().getShortCircuitLimits(),
-                ShortCircuitAnalysisStatus.COMPLETED.name());
+        var runContext = resultContext.getRunContext();
+        var enrichedResult = ShortCircuitPostprocessor.process(result, network, runContext.getBusId());
+        resultService.insertEnriched(resultContext.getResultUuid(), enrichedResult, ShortCircuitAnalysisStatus.COMPLETED.name());
     }
 
     @Override
     public void preRun(ShortCircuitRunContext resultContext) {
-        checkInconsistentVoltageLevels(resultContext);
-        super.preRun(resultContext);
-    }
-
-    private void checkInconsistentVoltageLevels(ShortCircuitRunContext resultContext) {
-        List<String> inconsistentVoltageLevels = new ArrayList<>();
-        resultContext.getNetwork().getVoltageLevelStream().forEach(vl -> {
-            IdentifiableShortCircuit<VoltageLevel> shortCircuitExtension = vl.getExtension(IdentifiableShortCircuit.class);
-            if (shortCircuitExtension != null && shortCircuitExtension.getIpMin() > shortCircuitExtension.getIpMax()) {
-                inconsistentVoltageLevels.add(vl.getId());
-            }
-        });
+        List<String> inconsistentVoltageLevels = ShortCircuitPreprocessor.findInconsistentVoltageLevels(resultContext.getNetwork());
         if (!inconsistentVoltageLevels.isEmpty()) {
             resultContext.setVoltageLevelsWithWrongIsc(inconsistentVoltageLevels);
             throw new ShortCircuitException(INCONSISTENT_VOLTAGE_LEVELS, "Some voltage levels have wrong isc values. Check out the logs to find which ones");
         }
+        super.preRun(resultContext);
     }
 
     @Override
@@ -104,8 +90,8 @@ public class ShortCircuitWorkerService extends AbstractWorkerService<ShortCircui
         Map<String, Object> additionalData = new HashMap<>();
         additionalData.put(HEADER_BUS_ID, resultContext.getRunContext().getBusId());
 
-        if (result != null && !result.getFaultResults().isEmpty() && resultContext.getRunContext().getBusId() == null &&
-                result.getFaultResults().stream().map(FaultResult::getStatus).allMatch(FaultResult.Status.NO_SHORT_CIRCUIT_DATA::equals)) {
+        if (resultContext.getRunContext().getBusId() == null
+                && (resultContext.getRunContext().isMissingShortCircuitData() || ShortCircuitPostprocessor.hasNoShortCircuitData(result))) {
             throw new ShortCircuitException(MISSING_EXTENSION_DATA, "Missing short-circuit extension data");
         }
 
@@ -125,48 +111,27 @@ public class ShortCircuitWorkerService extends AbstractWorkerService<ShortCircui
     @Override
     protected CompletableFuture<ShortCircuitAnalysisResult> getCompletableFuture(ShortCircuitRunContext runContext, String provider, UUID resultUuid) {
         List<Fault> faults = runContext.getBusId() == null ? getAllBusFaults(runContext) : getBusFaultFromBusId(runContext);
-        ShortCircuitParameters parameters = runContext.buildParameters();
+        ShortCircuitParametersValues values = runContext.getParameters();
+        ShortCircuitParameters parameters = ShortCircuitPreprocessor.prepareParameters(
+                values == null ? null : values.getCommonParameters(), values == null ? null : values.getSpecificParameters(), provider);
         if (runContext.getDebugDir() != null) {
             parameters.setDebugDir(runContext.getDebugDir().toString());
         }
-        return ShortCircuitAnalysis.runAsync(runContext.getNetwork(), faults, parameters, executionService.getComputationManager(), List.of(), runContext.getReportNode());
+        return ShortCircuitAnalysis.find(provider).runAsync(runContext.getNetwork(), faults, parameters,
+                executionService.getComputationManager(), List.of(), runContext.getReportNode());
     }
 
     private List<String> deserializeNodeClusters(ShortCircuitRunContext context) {
-        String rawNodeClusters = context.getParameters().getSpecificParameters().get(NODE_CLUSTER);
-        if (Objects.equals(rawNodeClusters, "") || rawNodeClusters == null) {
-            return Collections.emptyList();
-        }
-        return Arrays.stream(rawNodeClusters.split(", ")).map(String::trim).toList();
+        return ShortCircuitPreprocessor.parseNodeClusters(context.getParameters().getSpecificParameters());
     }
 
     private List<Fault> getAllBusFaults(ShortCircuitRunContext context) {
-        Map<String, ShortCircuitLimits> shortCircuitLimits = new HashMap<>();
-        Stream<Bus> busesStream = context.getNetwork().getBusView().getBusStream();
-        // If there is a configured ZI, then only BusFault for this ZI are returned, it returns all the network otherwise
-        if (context.getParameters().getSpecificParameters().containsKey(NODE_CLUSTER)) {
-            List<String> nodeClusters = deserializeNodeClusters(context);
-            if (!nodeClusters.isEmpty()) {
-                busesStream = busesStream.filter(bus -> nodeClusters.contains(bus.getId()));
-            }
-        }
-        List<Fault> faults = busesStream.map(bus -> {
-            IdentifiableShortCircuit<VoltageLevel> shortCircuitExtension = bus.getVoltageLevel().getExtension(IdentifiableShortCircuit.class);
-            if (shortCircuitExtension != null) {
-                shortCircuitLimits.put(bus.getId(), new ShortCircuitLimits(bus.getVoltageLevel().getId(), shortCircuitExtension.getIpMin(), shortCircuitExtension.getIpMax()));
-            } else {
-                shortCircuitLimits.put(bus.getId(), new ShortCircuitLimits(bus.getVoltageLevel().getId(), Double.NaN, Double.NaN));
-            }
-            return new BusFault(bus.getId(), bus.getId());
-        }).collect(Collectors.toList());
-        context.setShortCircuitLimits(shortCircuitLimits);
-        return faults;
+        return ShortCircuitPreprocessor.createAllBusFaults(context.getNetwork(), context.getParameters().getSpecificParameters());
     }
 
     private List<Fault> getBusFaultFromBusId(ShortCircuitRunContext context) {
         String busId = context.getBusId();
         Identifiable<?> identifiable = context.getNetwork().getIdentifiable(busId);
-        Map<String, ShortCircuitLimits> shortCircuitLimits = new HashMap<>();
 
         if (identifiable instanceof BusbarSection busbarSection) {
             Bus bus = busbarSection.getTerminal().getBusView().getBus();
@@ -174,27 +139,12 @@ public class ShortCircuitWorkerService extends AbstractWorkerService<ShortCircui
             if (bus == null) {
                 throw new ShortCircuitException(BUS_OUT_OF_VOLTAGE, "Selected bus is out of voltage");
             }
-            IdentifiableShortCircuit<VoltageLevel> shortCircuitExtension = ((BusbarSection) identifiable).getTerminal().getBusView().getBus().getVoltageLevel().getExtension(
-                    IdentifiableShortCircuit.class);
-            if (shortCircuitExtension != null) {
-                shortCircuitLimits.put(bus.getId(), new ShortCircuitLimits(bus.getVoltageLevel().getId(), shortCircuitExtension.getIpMin(), shortCircuitExtension.getIpMax()));
-            } else {
-                shortCircuitLimits.put(bus.getId(), new ShortCircuitLimits(bus.getVoltageLevel().getId(), Double.NaN, Double.NaN));
-            }
-            context.setShortCircuitLimits(shortCircuitLimits);
             return List.of(new BusFault(bus.getId(), bus.getId()));
         }
 
         if (identifiable instanceof Bus bus) {
             throwIfBusIsOutsideNodeCluster(context, bus);
             String busIdFromBusView = bus.getVoltageLevel().getBusView().getMergedBus(busId).getId();
-            IdentifiableShortCircuit<VoltageLevel> shortCircuitExtension = bus.getVoltageLevel().getBusView().getMergedBus(busId).getVoltageLevel().getExtension(IdentifiableShortCircuit.class);
-            if (shortCircuitExtension != null) {
-                shortCircuitLimits.put(busIdFromBusView, new ShortCircuitLimits(bus.getVoltageLevel().getId(), shortCircuitExtension.getIpMin(), shortCircuitExtension.getIpMax()));
-            } else {
-                shortCircuitLimits.put(busIdFromBusView, new ShortCircuitLimits(bus.getVoltageLevel().getId(), Double.NaN, Double.NaN));
-            }
-            context.setShortCircuitLimits(shortCircuitLimits);
             return List.of(new BusFault(busIdFromBusView, busIdFromBusView));
         }
         throw new NoSuchElementException("No bus found for bus id " + busId);
@@ -231,6 +181,9 @@ public class ShortCircuitWorkerService extends AbstractWorkerService<ShortCircui
 
     @Override
     public void postRun(ShortCircuitRunContext runContext, AtomicReference<ReportNode> rootReportNode, ShortCircuitAnalysisResult ignoredResult) {
+        if (runContext.getBusId() == null && ShortCircuitPostprocessor.hasNoShortCircuitData(ignoredResult)) {
+            runContext.setMissingShortCircuitData(true);
+        }
         if (runContext.getReportInfos().reportUuid() != null) {
             final ReportNode report = this.reportMapper.map(rootReportNode.get(), runContext);
             observer.observe("report.send", runContext, () -> reportService.sendReport(runContext.getReportInfos().reportUuid(), report));

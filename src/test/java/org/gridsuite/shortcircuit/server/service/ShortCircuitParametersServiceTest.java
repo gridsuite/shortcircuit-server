@@ -11,6 +11,7 @@ import com.powsybl.shortcircuit.InitialVoltageProfileMode;
 import com.powsybl.shortcircuit.ShortCircuitParameters;
 import com.powsybl.shortcircuit.StudyType;
 import org.assertj.core.api.WithAssertions;
+import org.gridsuite.computation.dto.shortcircuit.PreparedShortCircuitParameters;
 import org.gridsuite.shortcircuit.server.TestUtils;
 import org.gridsuite.shortcircuit.server.dto.ShortCircuitParametersInfos;
 import org.gridsuite.shortcircuit.server.dto.ShortCircuitPredefinedConfiguration;
@@ -112,7 +113,7 @@ class ShortCircuitParametersServiceTest implements WithAssertions {
         assertThat(parametersService.getParameters(pUuid)).as("service call result")
                 .get().as("dto").usingRecursiveComparison().isEqualTo(new ShortCircuitParametersInfos(
                         TestUtils.DEFAULT_PROVIDER,
-                        ShortCircuitPredefinedConfiguration.ICC_MAX_WITH_CEI909, new ShortCircuitParameters()
+                        ShortCircuitPredefinedConfiguration.ICC_MAX_WITH_CEI909, ShortCircuitParameters.load()
                             .setWithLimitViolations(false)
                             .setWithVoltageResult(false)
                             .setWithFeederResult(false)
@@ -127,6 +128,23 @@ class ShortCircuitParametersServiceTest implements WithAssertions {
         checkParametersEntityHasBeenRead(pEntity);
         verifyNoMoreInteractions(pEntity);
         verify(parametersRepository).findById(pUuid);
+    }
+
+    @Test
+    void testGetPreparedParameters() {
+        UUID parametersUuid = UUID.randomUUID();
+        ShortCircuitParametersEntity entity = spy(ShortCircuitParametersEntity.builder()
+                .provider(TestUtils.DEFAULT_PROVIDER)
+                .id(parametersUuid)
+                .build());
+        when(parametersRepository.findById(parametersUuid)).thenReturn(Optional.of(entity));
+
+        PreparedShortCircuitParameters prepared = parametersService.getPreparedParameters(parametersUuid).orElseThrow();
+
+        assertThat(prepared.provider()).isEqualTo(TestUtils.DEFAULT_PROVIDER);
+        assertThat(prepared.parameters().isWithFortescueResult()).isFalse();
+        assertThat(prepared.parameters().isDetailedReport()).isFalse();
+        verify(parametersRepository).findById(parametersUuid);
     }
 
     @Test

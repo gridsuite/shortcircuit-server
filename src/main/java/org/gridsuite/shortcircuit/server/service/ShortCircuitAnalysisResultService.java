@@ -11,7 +11,9 @@ import com.powsybl.iidm.network.ThreeSides;
 import com.powsybl.shortcircuit.*;
 import lombok.AllArgsConstructor;
 import org.gridsuite.computation.dto.ResourceFilterDTO;
+import org.gridsuite.computation.dto.shortcircuit.EnrichedShortCircuitResult;
 import org.gridsuite.computation.service.AbstractComputationResultService;
+import org.gridsuite.computation.shortcircuit.ShortCircuitPostprocessor;
 import org.gridsuite.computation.utils.SpecificationUtils;
 import org.gridsuite.shortcircuit.server.dto.FaultResultsMode;
 import org.gridsuite.shortcircuit.server.dto.ShortCircuitAnalysisStatus;
@@ -188,12 +190,21 @@ public class ShortCircuitAnalysisResultService extends AbstractComputationResult
     @Transactional
     public void insert(UUID resultUuid, ShortCircuitAnalysisResult result, String busId, Map<String, ShortCircuitLimits> shortCircuitLimits, String status) {
         Objects.requireNonNull(resultUuid);
-        if (result != null && (busId != null ||
-                        !result.getFaultResults().stream().map(FaultResult::getStatus).allMatch(FaultResult.Status.NO_SHORT_CIRCUIT_DATA::equals))
+        if (result != null && (busId != null || !ShortCircuitPostprocessor.hasNoShortCircuitData(result))
         ) {
             resultRepository.save(toResultEntity(resultUuid, result, shortCircuitLimits));
         }
         globalStatusRepository.save(toStatusEntity(resultUuid, status));
+    }
+
+    @Transactional
+    public void insertEnriched(UUID resultUuid, EnrichedShortCircuitResult enrichedResult, String status) {
+        Map<String, ShortCircuitLimits> limits = enrichedResult.shortCircuitLimits().entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> {
+                    var limit = entry.getValue();
+                    return new ShortCircuitLimits(limit.voltageLevelId(), limit.ipMin(), limit.ipMax());
+                }));
+        insert(resultUuid, enrichedResult.result(), enrichedResult.busId(), limits, status);
     }
 
     @Override

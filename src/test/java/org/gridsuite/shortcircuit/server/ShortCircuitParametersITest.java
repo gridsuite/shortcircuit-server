@@ -1,6 +1,8 @@
 package org.gridsuite.shortcircuit.server;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableMap.Builder;
 import com.powsybl.iidm.network.IdentifiableType;
@@ -276,6 +278,11 @@ class ShortCircuitParametersITest implements WithAssertions {
         final ArgumentCaptor<Message<String>> messageCaptor = ArgumentCaptor.forClass(Message.class);
         //FIXME: to remove when https://github.com/powsybl/powsybl-ws-commons/pull/53 is merged
         verify(notificationService).sendRunMessage(messageCaptor.capture());
+        ObjectNode expectedPayload = (ObjectNode) objectMapper.readTree(response);
+        JsonNode defaultExtensions = objectMapper.valueToTree(ShortCircuitParameters.load()).get("extensions");
+        if (defaultExtensions != null) {
+            ((ObjectNode) expectedPayload.get("commonParameters")).set("extensions", defaultExtensions);
+        }
         assertThat(messageCaptor.getValue()).as("message sent").usingRecursiveComparison()
             .ignoringCollectionOrder()
             .withEqualsForFields((String j1, String j2) -> {
@@ -295,7 +302,7 @@ class ShortCircuitParametersITest implements WithAssertions {
             .withEqualsForFields((UUID id1, UUID id2) -> (id1 == null) == (id2 == null), "headers." + MessageHeaders.ID)
             // we ignore timestamps
             .ignoringFields("headers.timestamp")
-            .isEqualTo(new GenericMessage<>(response, headerSet.apply(ImmutableMap.<String, Object>builder().putAll(Map.of(
+            .isEqualTo(new GenericMessage<>(objectMapper.writeValueAsString(expectedPayload), headerSet.apply(ImmutableMap.<String, Object>builder().putAll(Map.of(
                 MessageHeaders.ID, UUID.randomUUID(),
                 MessageHeaders.TIMESTAMP, System.currentTimeMillis(),
                 "resultUuid", resultId,

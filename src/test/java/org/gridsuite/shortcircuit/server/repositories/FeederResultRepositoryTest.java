@@ -29,6 +29,7 @@ import org.springframework.data.domain.Sort;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -84,7 +85,7 @@ class FeederResultRepositoryTest {
     @BeforeAll
     void setUp() {
         // Magnitude fault
-        shortCircuitAnalysisResultService.insert(MAGNITUDE_RESULT_UUID, RESULT_MAGNITUDE_FULL, MOCK_RUN_CONTEXT.getBusId(), MOCK_RUN_CONTEXT.getShortCircuitLimits(), "");
+        shortCircuitAnalysisResultService.insert(MAGNITUDE_RESULT_UUID, RESULT_MAGNITUDE_FULL, MOCK_RUN_CONTEXT.getBusId(), Map.of(), "");
         resultMagnitudeEntity = shortCircuitAnalysisResultService.findFullResults(MAGNITUDE_RESULT_UUID).get();
         List<FeederResultEntity> feederResultEntities = resultMagnitudeEntity.getFaultResults().stream()
             .flatMap(faultResultEntity -> faultResultEntity.getFeederResults().stream())
@@ -98,7 +99,7 @@ class FeederResultRepositoryTest {
         feederResultEntityMagnitudeList.add(feederResultEntity3);
 
         // Fortescue fault
-        shortCircuitAnalysisResultService.insert(FORTESCUE_RESULT_UUID, RESULT_FORTESCUE_FULL, MOCK_RUN_CONTEXT.getBusId(), MOCK_RUN_CONTEXT.getShortCircuitLimits(), "");
+        shortCircuitAnalysisResultService.insert(FORTESCUE_RESULT_UUID, RESULT_FORTESCUE_FULL, MOCK_RUN_CONTEXT.getBusId(), Map.of(), "");
         resultFortescueEntity = shortCircuitAnalysisResultService.findFullResults(FORTESCUE_RESULT_UUID).get();
         feederResultEntities = resultFortescueEntity.getFaultResults().stream()
             .flatMap(faultResultEntity -> faultResultEntity.getFeederResults().stream())

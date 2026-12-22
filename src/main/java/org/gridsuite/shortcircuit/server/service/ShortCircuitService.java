@@ -6,7 +6,6 @@
  */
 package org.gridsuite.shortcircuit.server.service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.powsybl.contingency.violations.LimitViolationType;
 import com.powsybl.iidm.network.ThreeSides;
@@ -22,12 +21,11 @@ import org.gridsuite.computation.s3.ComputationS3Service;
 import org.gridsuite.computation.service.AbstractComputationService;
 import org.gridsuite.computation.service.NotificationService;
 import org.gridsuite.computation.service.UuidGeneratorService;
+import org.gridsuite.computation.shortcircuit.ShortCircuitPreprocessor;
 import org.gridsuite.computation.utils.FilterUtils;
 import org.gridsuite.filter.dto.identifierlistfilter.FilterEquipments;
 import org.gridsuite.filter.dto.identifierlistfilter.IdentifiableAttributes;
 import org.gridsuite.shortcircuit.server.dto.*;
-import org.gridsuite.shortcircuit.server.dto.powsyblprivate.AbstractPowerElectronicsData;
-import org.gridsuite.shortcircuit.server.dto.powsyblprivate.PowerElectronicsCluster;
 import org.gridsuite.shortcircuit.server.entities.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -66,9 +64,9 @@ public class ShortCircuitService extends AbstractComputationService<ShortCircuit
     public static final char CSV_DELIMITER_FR = ';';
     public static final char CSV_DELIMITER_EN = ',';
     public static final char CSV_QUOTE_ESCAPE = '"';
-    public static final String POWER_ELECTRONICS_CLUSTERS = "powerElectronicsClusters";
-    public static final String NODE_CLUSTER = "nodeCluster";
-    public static final String NODE_CLUSTER_FILTER_IDS = "nodeClusterFilterIds";
+    public static final String POWER_ELECTRONICS_CLUSTERS = ShortCircuitPreprocessor.POWER_ELECTRONICS_CLUSTERS;
+    public static final String NODE_CLUSTER = ShortCircuitPreprocessor.NODE_CLUSTER;
+    public static final String NODE_CLUSTER_FILTER_IDS = ShortCircuitPreprocessor.NODE_CLUSTER_FILTER_IDS;
 
     private final FilterService filterService;
 
@@ -88,99 +86,15 @@ public class ShortCircuitService extends AbstractComputationService<ShortCircuit
         this.parametersService = parametersService;
     }
 
-    private List<Object> deserializePowerElectronicsClusters(String powerElectronicsClustersValue, UUID networkUuid, String variantId) throws IOException {
-        // Normalize specific parameters: for "powerElectronicsClusters" convert objects that contain a
-        // "filterUuids" entry (List<UUID>) into objects containing "equipmentIds" (String[]).
-        if (powerElectronicsClustersValue == null) {
-            return Collections.emptyList();
-        }
-
-        // parse into typed list
-        List<PowerElectronicsCluster> clusters = objectMapper.readValue(powerElectronicsClustersValue, new TypeReference<List<PowerElectronicsCluster>>() { });
-
-        // filter by active one only and get all filterUuids
-        List<PowerElectronicsCluster> activeClusters = clusters.stream()
-            .filter(AbstractPowerElectronicsData::isActive)
-            .toList();
-        List<UUID> filterUuids = activeClusters.stream()
-            .flatMap(item -> item.getFilters().stream().map(FilterElements::getFilterId))
-            .toList();
-
-        // Apply filters using filterService
-        List<FilterEquipments> filterEquipments = filterService.getFilterEquipments(filterUuids, networkUuid, variantId);
-
-        // regroup by filterIds in clusters list to get equipmentIds
-        Map<UUID, List<String>> filterIdToEquipmentIds = filterEquipments.stream()
-                .collect(Collectors.toMap(
-                        FilterEquipments::getFilterId,
-                        fe -> fe.getIdentifiableAttributes()
-                                .stream()
-                                .map(IdentifiableAttributes::getId)
-                                .toList()
-                ));
-        // replace filterUuids by equipmentIds in clusters
-        List<Object> normalizedClusters = new ArrayList<>();
-        int index = 0;
-        for (PowerElectronicsCluster cluster : activeClusters) {
-            Map<String, Object> normalizedCluster = new HashMap<>();
-            normalizedCluster.put("id", Integer.toString(index++));
-            normalizedCluster.put("alpha", cluster.getAlpha());
-            normalizedCluster.put("u0", cluster.getU0());
-            normalizedCluster.put("usMin", cluster.getUsMin());
-            normalizedCluster.put("usMax", cluster.getUsMax());
-            normalizedCluster.put("type", cluster.getType());
-            // get equipmentIds from filterIds
-            Set<String> equipmentIds = cluster.getFilters().stream()
-                .map(FilterElements::getFilterId)
-                .map(filterIdToEquipmentIds::get)
-                .filter(Objects::nonNull)
-                .flatMap(List::stream)
-                .collect(Collectors.toSet());
-            normalizedCluster.put("equipmentIds", equipmentIds);
-            // serialize the normalizedCluster map to a JSON string
-            normalizedClusters.add(normalizedCluster);
-        }
-        // Replace single quotes with double quotes
-        return normalizedClusters;
-    }
-
-    private List<String> deserializeBusIdsForNodeCluster(String inCalculationClusterFiltersValue, UUID networkUuid, String variantId) throws IOException {
-        List<FilterElements> filterData = objectMapper.readValue(inCalculationClusterFiltersValue, new TypeReference<List<FilterElements>>() { });
-        List<UUID> filterUuids = filterData.stream()
-                .map(FilterElements::getFilterId)
-                .toList();
-        // Apply filters using filterService
-        List<FilterEquipments> filteredBuses = filterService.getFilterBusIds(filterUuids, networkUuid, variantId);
-        return filteredBuses.stream()
-                .flatMap(filterBus -> filterBus.getIdentifiableAttributes().stream())
-                .map(IdentifiableAttributes::getId)
-                .distinct()
-                .toList();
-    }
-
     private Map<String, String> deserializeSpecificParameters(Map<String, String> specificParameters, ShortCircuitRunContext runContext) {
-        // This is defensive: we check types at runtime and only transform when the expected shape is present.
-        try {
-            if (specificParameters != null) {
-                if (specificParameters.containsKey(POWER_ELECTRONICS_CLUSTERS)) {
-                    List<Object> powerElectronicsClustersValue = deserializePowerElectronicsClusters(specificParameters.get(POWER_ELECTRONICS_CLUSTERS),
-                            runContext.getNetworkUuid(), runContext.getVariantId());
-                    specificParameters.put(POWER_ELECTRONICS_CLUSTERS, objectMapper.writeValueAsString(powerElectronicsClustersValue));
-                }
-                if (specificParameters.containsKey(NODE_CLUSTER_FILTER_IDS)) {
-                    List<String> busIdsInNodeCluster = deserializeBusIdsForNodeCluster(specificParameters.get(NODE_CLUSTER_FILTER_IDS), runContext.getNetworkUuid(), runContext.getVariantId());
-                    String rawBusIdsInNodeCluster = busIdsInNodeCluster.toString();
-                    // remove brackets
-                    rawBusIdsInNodeCluster = rawBusIdsInNodeCluster.substring(1, rawBusIdsInNodeCluster.length() - 1);
-                    specificParameters.put(NODE_CLUSTER, rawBusIdsInNodeCluster);
-                    specificParameters.remove(NODE_CLUSTER_FILTER_IDS);
-                }
-            }
-        } catch (Exception ex) {
-            // avoid breaking the run flow for unexpected shapes; log if you have a logger available
-            LOGGER.info("Could not normalize specific parameters for powerElectronicsClusters", ex);
-        }
-        return specificParameters;
+        return ShortCircuitPreprocessor.normalizeSpecificParameters(specificParameters, objectMapper,
+                filterIds -> toEquipmentIds(filterService.getFilterEquipments(filterIds, runContext.getNetworkUuid(), runContext.getVariantId())),
+                filterIds -> toEquipmentIds(filterService.getFilterBusIds(filterIds, runContext.getNetworkUuid(), runContext.getVariantId())));
+    }
+
+    private static Map<UUID, List<String>> toEquipmentIds(List<FilterEquipments> filterEquipments) {
+        return filterEquipments.stream().collect(Collectors.toMap(FilterEquipments::getFilterId,
+                filter -> filter.getIdentifiableAttributes().stream().map(IdentifiableAttributes::getId).toList()));
     }
 
     @Override
@@ -190,8 +104,7 @@ public class ShortCircuitService extends AbstractComputationService<ShortCircuit
         ShortCircuitParametersValues parameters = runContext.getParametersUuid() != null
             ? parametersService.getParametersValues(runContext.getParametersUuid())
             : parametersService.getDefaultParametersValues();
-        parameters.getCommonParameters().setWithFortescueResult(StringUtils.isNotBlank(runContext.getBusId()));
-        parameters.getCommonParameters().setDetailedReport(false);
+        ShortCircuitPreprocessor.prepareRunParameters(parameters.getCommonParameters(), StringUtils.isNotBlank(runContext.getBusId()));
 
         Map<String, String> translatedSpecificParameters = deserializeSpecificParameters(parameters.getSpecificParameters(), runContext);
         parameters.setSpecificParameters(translatedSpecificParameters);
