@@ -56,6 +56,8 @@
         <sonar.organization>gridsuite</sonar.organization>
         <sonar.projectKey>org.gridsuite:shortcircuit-analysis-server</sonar.projectKey>
         <!-- FIXME: to be removed at next gridsuite-dependencies upgrade  -->
+        <gridsuite-computation.version>2.14.0-SNAPSHOT</gridsuite-computation.version>
+        <!-- FIXME: to be removed at next gridsuite-dependencies upgrade  -->
         <gridsuite-filter.version>2.0.0</gridsuite-filter.version>
     </properties>
 
@@ -204,6 +206,8 @@
         <dependency>
             <groupId>org.gridsuite</groupId>
             <artifactId>gridsuite-computation</artifactId>
+            <!-- FIXME: to be removed at next gridsuite-dependencies upgrade  -->
+            <version>${gridsuite-computation.version}</version>
         </dependency>
 
         <!-- Runtime dependencies -->
@@ -283,6 +287,13 @@
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
             <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>com.rte-france.powsybl</groupId>
+            <artifactId>powsybl-courcirc-integration</artifactId>
+            <version>5.5.0</version>
+            <scope>runtime</scope>
         </dependency>
     </dependencies>
 </project>

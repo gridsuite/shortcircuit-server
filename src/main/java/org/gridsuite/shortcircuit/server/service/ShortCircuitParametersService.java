@@ -9,10 +9,13 @@ package org.gridsuite.shortcircuit.server.service;
 import com.powsybl.commons.config.PlatformConfig;
 import com.powsybl.commons.parameters.Parameter;
 import com.powsybl.commons.parameters.ParameterScope;
+import com.powsybl.shortcircuit.ShortCircuitAnalysis;
 import com.powsybl.shortcircuit.ShortCircuitAnalysisProvider;
+import com.powsybl.shortcircuit.ShortCircuitParameters;
 import lombok.Getter;
 import lombok.NonNull;
 import org.apache.commons.lang3.tuple.Pair;
+import org.gridsuite.computation.dto.shortcircuit.PreparedShortCircuitParameters;
 import org.gridsuite.computation.error.ComputationException;
 import org.gridsuite.shortcircuit.server.dto.ShortCircuitParametersInfos;
 import org.gridsuite.shortcircuit.server.dto.ShortCircuitParametersValues;
@@ -59,27 +62,20 @@ public class ShortCircuitParametersService {
     }
 
     public ShortCircuitParametersValues toShortCircuitParametersValues(String provider, ShortCircuitParametersEntity entity) {
+        String providerToUse = provider != null ? provider : entity.getProvider() != null ? entity.getProvider() : defaultProvider;
         return ShortCircuitParametersValues.builder()
-                .provider(provider)
+                .provider(providerToUse)
                 .predefinedParameters(entity.getPredefinedParameters())
                 .commonParameters(entity.toShortCircuitParameters())
                 .specificParameters(entity.getSpecificParameters().stream()
-                        .filter(p -> p.getProvider().equalsIgnoreCase(provider))
+                        .filter(p -> p.getProvider().equalsIgnoreCase(providerToUse))
                         .collect(Collectors.toMap(ShortCircuitSpecificParameterEntity::getName,
                                 ShortCircuitSpecificParameterEntity::getValue)))
                 .build();
     }
 
     public ShortCircuitParametersValues toShortCircuitParametersValues(ShortCircuitParametersEntity entity) {
-        return ShortCircuitParametersValues.builder()
-                .provider(entity.getProvider())
-                .predefinedParameters(entity.getPredefinedParameters())
-                .commonParameters(entity.toShortCircuitParameters())
-                .specificParameters(entity.getSpecificParameters().stream()
-                        .filter(p -> p.getProvider().equalsIgnoreCase(entity.getProvider()))
-                        .collect(Collectors.toMap(ShortCircuitSpecificParameterEntity::getName,
-                                ShortCircuitSpecificParameterEntity::getValue)))
-                .build();
+        return toShortCircuitParametersValues(entity.getProvider(), entity);
     }
 
     @Transactional(readOnly = true)
@@ -91,6 +87,19 @@ public class ShortCircuitParametersService {
         return parametersRepository.findById(parametersUuid)
                 .map(this::toShortCircuitParametersValues).orElseThrow(() -> new ComputationException(PARAMETERS_NOT_FOUND,
                         "ShortCircuit parameters '" + parametersUuid + "' not found"));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<PreparedShortCircuitParameters> getPreparedParameters(UUID parametersUuid) {
+        return parametersRepository.findById(parametersUuid).map(entity -> {
+            String provider = entity.getProvider() != null ? entity.getProvider() : defaultProvider;
+            ShortCircuitParametersValues values = toShortCircuitParametersValues(provider, entity);
+            ShortCircuitParameters parameters = values.getCommonParameters() != null
+                    ? values.getCommonParameters() : ShortCircuitParameters.load();
+            parameters.setWithFortescueResult(false);
+            parameters.setDetailedReport(false);
+            return new PreparedShortCircuitParameters(provider, ShortCircuitAnalysis.find().getName(), parameters, values.getSpecificParameters());
+        });
     }
 
     @Transactional(readOnly = true)

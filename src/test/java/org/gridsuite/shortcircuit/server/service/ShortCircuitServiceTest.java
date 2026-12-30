@@ -8,12 +8,17 @@ package org.gridsuite.shortcircuit.server.service;
 
 import com.powsybl.iidm.network.ThreeSides;
 import com.powsybl.shortcircuit.Fault.*;
+import com.powsybl.shortcircuit.ShortCircuitParameters;
+import org.gridsuite.computation.dto.ReportInfos;
 import org.gridsuite.computation.error.ComputationException;
+import org.gridsuite.computation.service.NotificationService;
 import org.gridsuite.shortcircuit.server.dto.*;
 import org.gridsuite.shortcircuit.server.entities.*;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -22,6 +27,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -43,6 +49,15 @@ class ShortCircuitServiceTest {
 
     @MockitoBean
     private ShortCircuitAnalysisResultService resultService;
+
+    @MockitoBean
+    private ShortCircuitParametersService parametersService;
+
+    @MockitoBean
+    private NotificationService notificationService;
+
+    @MockitoBean
+    private FilterService filterService;
 
     private ShortCircuitAnalysisResultEntity resultEntity;
     private FaultResultEntity faultResultEntity;
@@ -141,5 +156,39 @@ class ShortCircuitServiceTest {
                         (d1, d2) -> Double.isNaN(d1) && Double.isNaN(d2) ? 0 : Double.compare(d1, d2),
                         Double.class
                 ).isEqualTo(faultResultWithFeederResults);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void continuesRunWithPartialNormalizationWhenNodeClusterResolutionFails(boolean malformed) {
+        UUID parametersUuid = UUID.randomUUID();
+        UUID resultUuid = UUID.randomUUID();
+        UUID networkUuid = UUID.randomUUID();
+        UUID filterId = UUID.randomUUID();
+        String nodeClusterFilters = malformed ? "[" : "[{\"filterId\":\"" + filterId + "\"}]";
+        Map<String, String> specificParameters = Map.of(
+                ShortCircuitService.POWER_ELECTRONICS_CLUSTERS, "[{\"type\":\"HVDC\",\"filters\":[]}]",
+                ShortCircuitService.NODE_CLUSTER_FILTER_IDS, nodeClusterFilters);
+        if (!malformed) {
+            when(filterService.getFilterBusIds(List.of(filterId), networkUuid, null)).thenThrow(new IllegalStateException("Filter service unavailable"));
+        }
+        ShortCircuitParametersValues parameters = ShortCircuitParametersValues.builder()
+                .provider("provider")
+                .commonParameters(new ShortCircuitParameters())
+                .specificParameters(specificParameters)
+                .build();
+        when(parametersService.getParametersValues(parametersUuid)).thenReturn(parameters);
+        ShortCircuitRunContext runContext = ShortCircuitRunContext.builder()
+                .networkUuid(networkUuid)
+                .parametersUuid(parametersUuid)
+                .resultUuid(resultUuid)
+                .reportInfos(new ReportInfos(null, null, "shortCircuit"))
+                .build();
+
+        assertEquals(resultUuid, shortCircuitService.runAndSaveResult(runContext));
+        assertTrue(runContext.getParameters().getSpecificParameters().get(ShortCircuitService.POWER_ELECTRONICS_CLUSTERS)
+                .contains("\"equipmentIds\":[]"));
+        assertEquals(nodeClusterFilters, runContext.getParameters().getSpecificParameters().get(ShortCircuitService.NODE_CLUSTER_FILTER_IDS));
+        verify(notificationService).sendRunMessage(any());
     }
 }

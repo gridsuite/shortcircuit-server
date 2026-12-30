@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.gridsuite.computation.dto.shortcircuit.PreparedShortCircuitParameters;
 import org.gridsuite.shortcircuit.server.dto.ShortCircuitParametersInfos;
 import org.gridsuite.shortcircuit.server.dto.ShortCircuitParametersValues;
 import org.gridsuite.shortcircuit.server.service.ShortCircuitParametersService;
@@ -52,6 +53,15 @@ public class ShortCircuitParametersController {
             @Parameter(description = "parameters UUID") @PathVariable("parametersUuid") UUID parametersUuid,
             @Parameter(description = "provider name") @RequestParam("provider") String provider) {
         return ResponseEntity.of(shortCircuitParametersService.getParametersValues(parametersUuid, provider));
+    }
+
+    @GetMapping(value = "/{parametersUuid}/prepared", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Get calculation ready parameters")
+    @ApiResponse(responseCode = "200", description = "Prepared parameters were returned")
+    @ApiResponse(responseCode = "404", description = "Parameters were not found")
+    public ResponseEntity<PreparedShortCircuitParameters> getPreparedParameters(
+            @Parameter(description = "parameters UUID") @PathVariable("parametersUuid") UUID parametersUuid) {
+        return ResponseEntity.of(shortCircuitParametersService.getPreparedParameters(parametersUuid));
     }
 
     @GetMapping(value = "/specific-parameters")

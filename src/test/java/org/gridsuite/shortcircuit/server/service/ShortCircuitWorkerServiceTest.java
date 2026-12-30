@@ -89,7 +89,6 @@ class ShortCircuitWorkerServiceTest implements WithAssertions {
     @Test
     void testLogsMappersIsCalled() throws Exception {
         final ShortCircuitAnalysisResult analysisResult = new ShortCircuitAnalysisResult(List.of());
-        final ShortCircuitAnalysisProvider providerMock = spy(new ShortCircuitAnalysisProviderMock(analysisResult));
         final Message<String> message = new GenericMessage<>("test");
         final UUID networkUuid = UUID.fromString("11111111-1111-1111-1111-111111111111");
         final UUID reportUuid = UUID.fromString("22222222-2222-2222-2222-222222222222");
@@ -98,6 +97,7 @@ class ShortCircuitWorkerServiceTest implements WithAssertions {
         final ShortCircuitRunContext runContext = ShortCircuitRunContext.builder()
             .networkUuid(networkUuid)
             .parameters(ShortCircuitParametersValues.builder().build())
+            .provider("configured-provider")
             .reportInfos(new ReportInfos(reportUuid, reporterId, "AllBusesShortCircuitAnalysis"))
             .debug(false)
             .build();
@@ -107,17 +107,21 @@ class ShortCircuitWorkerServiceTest implements WithAssertions {
                 .withResourceBundles("i18n.reports")
                 .withMessageTemplate("test").build();
 
-        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = TestUtils.injectShortCircuitAnalysisProvider(providerMock);
+        try (MockedStatic<ShortCircuitAnalysis> shortCircuitAnalysisMockedStatic = mockStatic(ShortCircuitAnalysis.class);
              MockedStatic<ShortCircuitResultContext> shortCircuitResultContextMockedStatic = mockStatic(ShortCircuitResultContext.class)) {
-            shortCircuitAnalysisMockedStatic.when(() -> ShortCircuitAnalysis.runAsync(any(), anyList(), any(), any(), anyList(), any()))
-                    .thenAnswer(invocation -> CompletableFuture.completedFuture(analysisResult));
+            shortCircuitAnalysisMockedStatic.when(() -> ShortCircuitAnalysis.runAsync(
+                    any(Network.class), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(), any(ReportNode.class)))
+                    .thenReturn(CompletableFuture.completedFuture(analysisResult));
             shortCircuitResultContextMockedStatic.when(() -> ShortCircuitResultContext.fromMessage(message, objectMapper)).thenReturn(resultContext);
             when(networkStoreService.getNetwork(eq(networkUuid), any(PreloadingStrategy.class))).thenReturn(network);
+            when(executionService.getComputationManager()).thenReturn(mock(ComputationManager.class));
             when(network.getVariantManager()).thenReturn(variantManager);
             when(network.getBusView()).thenReturn(busViewMocked);
             when(busViewMocked.getBusStream()).thenAnswer(invocation -> Stream.empty());
             when(reportMapperService.map(any(ReportNode.class), any(ShortCircuitRunContext.class))).thenReturn(reportNode);
             workerService.consumeRun().accept(message);
+            shortCircuitAnalysisMockedStatic.verify(() -> ShortCircuitAnalysis.runAsync(
+                    eq(network), anyList(), any(ShortCircuitParameters.class), any(ComputationManager.class), anyList(), any(ReportNode.class)));
             verify(reportMapperService, times(1)).map(any(ReportNode.class), any(ShortCircuitRunContext.class));
             verify(reportService, times(1)).sendReport(reportUuid, reportNode);
         }
@@ -173,7 +177,7 @@ class ShortCircuitWorkerServiceTest implements WithAssertions {
             shortCircuitResultContextMockedStatic.when(() -> ShortCircuitResultContext.fromMessage(message, objectMapper)).thenReturn(resultContext);
             final var run = workerService.consumeRun();
             String errorMessage = assertThrows(ComputationRunException.class, () -> run.accept(message)).getMessage();
-            assertThat(errorMessage).contains("ShortCircuit provider not found null");
+            assertThat(errorMessage).contains("Short circuit provider not found null");
         }
     }
 

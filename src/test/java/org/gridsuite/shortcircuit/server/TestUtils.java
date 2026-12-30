@@ -83,6 +83,7 @@ public final class TestUtils {
         try {
             shortCircuitAnalysisRunnerMockedStatic = Mockito.mockStatic(ShortCircuitAnalysis.class);
             shortCircuitAnalysisRunnerMockedStatic.when(ShortCircuitAnalysis::find).thenReturn(runner);
+            shortCircuitAnalysisRunnerMockedStatic.when(() -> ShortCircuitAnalysis.find(Mockito.any())).thenReturn(runner);
             return shortCircuitAnalysisRunnerMockedStatic;
         } catch (final Exception ex) {
             if (shortCircuitAnalysisRunnerMockedStatic != null) {
