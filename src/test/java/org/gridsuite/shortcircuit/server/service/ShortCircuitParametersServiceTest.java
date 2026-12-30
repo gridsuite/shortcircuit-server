@@ -8,6 +8,7 @@ package org.gridsuite.shortcircuit.server.service;
 
 import com.powsybl.commons.parameters.Parameter;
 import com.powsybl.shortcircuit.InitialVoltageProfileMode;
+import com.powsybl.shortcircuit.ShortCircuitAnalysis;
 import com.powsybl.shortcircuit.ShortCircuitParameters;
 import com.powsybl.shortcircuit.StudyType;
 import org.assertj.core.api.WithAssertions;
@@ -142,6 +143,7 @@ class ShortCircuitParametersServiceTest implements WithAssertions {
         PreparedShortCircuitParameters prepared = parametersService.getPreparedParameters(parametersUuid).orElseThrow();
 
         assertThat(prepared.provider()).isEqualTo(TestUtils.DEFAULT_PROVIDER);
+        assertThat(prepared.solver()).isEqualTo(ShortCircuitAnalysis.find().getName());
         assertThat(prepared.parameters().isWithFortescueResult()).isFalse();
         assertThat(prepared.parameters().isDetailedReport()).isFalse();
         verify(parametersRepository).findById(parametersUuid);

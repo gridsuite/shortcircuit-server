@@ -285,6 +285,10 @@ class ShortCircuitAnalysisControllerTest {
     private MockedStatic<ShortCircuitAnalysis> mockAnalysis() {
         MockedStatic<ShortCircuitAnalysis> analysis = Mockito.mockStatic(ShortCircuitAnalysis.class);
         analysis.when(() -> ShortCircuitAnalysis.find(any())).thenReturn(runner);
+        analysis.when(() -> ShortCircuitAnalysis.runAsync(any(Network.class), anyList(), any(ShortCircuitParameters.class),
+                any(ComputationManager.class), anyList(), any(ReportNode.class)))
+                .thenAnswer(invocation -> runner.runAsync(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
+                        invocation.getArgument(3), invocation.getArgument(4), invocation.getArgument(5)));
         return analysis;
     }
 

@@ -11,6 +11,7 @@ import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.mutable.MutableLong;
 import org.gridsuite.computation.dto.ReportInfos;
+import org.gridsuite.computation.dto.shortcircuit.EnrichedShortCircuitResult;
 import org.gridsuite.computation.service.AbstractComputationRunContext;
 import org.gridsuite.shortcircuit.server.dto.ShortCircuitParametersValues;
 import java.util.*;
@@ -20,6 +21,8 @@ import java.util.*;
  */
 @Getter
 public class ShortCircuitRunContext extends AbstractComputationRunContext<ShortCircuitParametersValues> {
+    @Setter
+    private Map<String, EnrichedShortCircuitResult.ShortCircuitLimit> shortCircuitLimits = new HashMap<>();
     private final String busId;
     @Setter
     private List<String> voltageLevelsWithWrongIsc = new ArrayList<>();

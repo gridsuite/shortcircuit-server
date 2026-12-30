@@ -9,6 +9,7 @@ package org.gridsuite.shortcircuit.server.service;
 import com.powsybl.commons.config.PlatformConfig;
 import com.powsybl.commons.parameters.Parameter;
 import com.powsybl.commons.parameters.ParameterScope;
+import com.powsybl.shortcircuit.ShortCircuitAnalysis;
 import com.powsybl.shortcircuit.ShortCircuitAnalysisProvider;
 import com.powsybl.shortcircuit.ShortCircuitParameters;
 import lombok.Getter;
@@ -16,7 +17,6 @@ import lombok.NonNull;
 import org.apache.commons.lang3.tuple.Pair;
 import org.gridsuite.computation.dto.shortcircuit.PreparedShortCircuitParameters;
 import org.gridsuite.computation.error.ComputationException;
-import org.gridsuite.computation.shortcircuit.ShortCircuitPreprocessor;
 import org.gridsuite.shortcircuit.server.dto.ShortCircuitParametersInfos;
 import org.gridsuite.shortcircuit.server.dto.ShortCircuitParametersValues;
 import org.gridsuite.shortcircuit.server.entities.parameters.ShortCircuitParametersEntity;
@@ -94,10 +94,11 @@ public class ShortCircuitParametersService {
         return parametersRepository.findById(parametersUuid).map(entity -> {
             String provider = entity.getProvider() != null ? entity.getProvider() : defaultProvider;
             ShortCircuitParametersValues values = toShortCircuitParametersValues(provider, entity);
-            ShortCircuitParameters parameters = ShortCircuitPreprocessor.prepareParameters(
-                    values.getCommonParameters(), null, provider);
-            ShortCircuitPreprocessor.prepareRunParameters(parameters, false);
-            return new PreparedShortCircuitParameters(provider, parameters, values.getSpecificParameters());
+            ShortCircuitParameters parameters = values.getCommonParameters() != null
+                    ? values.getCommonParameters() : ShortCircuitParameters.load();
+            parameters.setWithFortescueResult(false);
+            parameters.setDetailedReport(false);
+            return new PreparedShortCircuitParameters(provider, ShortCircuitAnalysis.find().getName(), parameters, values.getSpecificParameters());
         });
     }
 

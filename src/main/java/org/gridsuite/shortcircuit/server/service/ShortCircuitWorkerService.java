@@ -71,7 +71,7 @@ public class ShortCircuitWorkerService extends AbstractWorkerService<ShortCircui
     @Override
     protected void saveResult(Network network, AbstractResultContext<ShortCircuitRunContext> resultContext, ShortCircuitAnalysisResult result) {
         var runContext = resultContext.getRunContext();
-        var enrichedResult = ShortCircuitPostprocessor.process(result, network, runContext.getBusId());
+        var enrichedResult = ShortCircuitPostprocessor.process(result, runContext.getBusId(), runContext.getShortCircuitLimits());
         resultService.insertEnriched(resultContext.getResultUuid(), enrichedResult, ShortCircuitAnalysisStatus.COMPLETED.name());
     }
 
@@ -112,12 +112,16 @@ public class ShortCircuitWorkerService extends AbstractWorkerService<ShortCircui
     protected CompletableFuture<ShortCircuitAnalysisResult> getCompletableFuture(ShortCircuitRunContext runContext, String provider, UUID resultUuid) {
         List<Fault> faults = runContext.getBusId() == null ? getAllBusFaults(runContext) : getBusFaultFromBusId(runContext);
         ShortCircuitParametersValues values = runContext.getParameters();
-        ShortCircuitParameters parameters = ShortCircuitPreprocessor.prepareParameters(
-                values == null ? null : values.getCommonParameters(), values == null ? null : values.getSpecificParameters(), provider);
+        ShortCircuitParameters parameters = values == null || values.getCommonParameters() == null
+                ? ShortCircuitParameters.load() : values.getCommonParameters();
+        if (values != null) {
+            ShortCircuitPreprocessor.prepareSpecificParameters(parameters, values.getSpecificParameters(), provider);
+        }
+        runContext.setShortCircuitLimits(ShortCircuitPostprocessor.getShortCircuitLimits(runContext.getNetwork(), faults));
         if (runContext.getDebugDir() != null) {
             parameters.setDebugDir(runContext.getDebugDir().toString());
         }
-        return ShortCircuitAnalysis.find(provider).runAsync(runContext.getNetwork(), faults, parameters,
+        return ShortCircuitAnalysis.runAsync(runContext.getNetwork(), faults, parameters,
                 executionService.getComputationManager(), List.of(), runContext.getReportNode());
     }
 

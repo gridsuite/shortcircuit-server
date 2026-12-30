@@ -68,14 +68,23 @@ class ShortCircuitResultServiceTest {
     }
 
     @Test
-    void insertEnrichedResultPersistsEmptyFaultList() {
+    void insertEnrichedResultDoesNotPersistEmptyAllBusFaultList() {
         var enriched = new EnrichedShortCircuitResult(new ShortCircuitAnalysisResult(List.of()), null, Map.of());
+
+        shortCircuitAnalysisResultRepository.insertEnriched(RESULT_UUID, enriched, "COMPLETED");
+
+        assertThat(shortCircuitAnalysisResultRepository.findFullResults(RESULT_UUID)).isEmpty();
+        assertThat(shortCircuitAnalysisResultRepository.findStatus(RESULT_UUID).name()).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    void insertEnrichedResultPersistsEmptySingleBusFaultList() {
+        var enriched = new EnrichedShortCircuitResult(new ShortCircuitAnalysisResult(List.of()), "bus1", Map.of());
 
         shortCircuitAnalysisResultRepository.insertEnriched(RESULT_UUID, enriched, "COMPLETED");
 
         assertThat(shortCircuitAnalysisResultRepository.findFullResults(RESULT_UUID)).isPresent();
         assertThat(shortCircuitAnalysisResultRepository.findFullResults(RESULT_UUID).orElseThrow().getFaultResults()).isEmpty();
-        assertThat(shortCircuitAnalysisResultRepository.findStatus(RESULT_UUID).name()).isEqualTo("COMPLETED");
     }
 
     @Test

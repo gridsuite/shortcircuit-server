@@ -90,7 +90,7 @@ class ShortCircuitParametersControllerTest implements WithAssertions {
     @Test
     void testGetPreparedParameters() throws Exception {
         UUID parametersUuid = UUID.randomUUID();
-        PreparedShortCircuitParameters prepared = new PreparedShortCircuitParameters("provider", new ShortCircuitParameters(), Map.of());
+        PreparedShortCircuitParameters prepared = new PreparedShortCircuitParameters("provider", "solver", new ShortCircuitParameters(), Map.of());
         when(shortCircuitParametersService.getPreparedParameters(parametersUuid)).thenReturn(Optional.of(prepared));
 
         mockMvc.perform(get("/v1/parameters/{pUuid}/prepared", parametersUuid))

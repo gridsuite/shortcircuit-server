@@ -190,8 +190,7 @@ public class ShortCircuitAnalysisResultService extends AbstractComputationResult
     @Transactional
     public void insert(UUID resultUuid, ShortCircuitAnalysisResult result, String busId, Map<String, ShortCircuitLimits> shortCircuitLimits, String status) {
         Objects.requireNonNull(resultUuid);
-        if (result != null && (busId != null || !ShortCircuitPostprocessor.hasNoShortCircuitData(result))
-        ) {
+        if (result != null && (busId != null || !result.getFaultResults().isEmpty() && !ShortCircuitPostprocessor.hasNoShortCircuitData(result))) {
             resultRepository.save(toResultEntity(resultUuid, result, shortCircuitLimits));
         }
         globalStatusRepository.save(toStatusEntity(resultUuid, status));

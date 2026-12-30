@@ -87,9 +87,18 @@ public class ShortCircuitService extends AbstractComputationService<ShortCircuit
     }
 
     private Map<String, String> deserializeSpecificParameters(Map<String, String> specificParameters, ShortCircuitRunContext runContext) {
-        return ShortCircuitPreprocessor.normalizeSpecificParameters(specificParameters, objectMapper,
-                filterIds -> toEquipmentIds(filterService.getFilterEquipments(filterIds, runContext.getNetworkUuid(), runContext.getVariantId())),
-                filterIds -> toEquipmentIds(filterService.getFilterBusIds(filterIds, runContext.getNetworkUuid(), runContext.getVariantId())));
+        if (specificParameters == null) {
+            return null;
+        }
+        Map<String, String> normalizedParameters = new HashMap<>(specificParameters);
+        try {
+            return ShortCircuitPreprocessor.normalizeSpecificParametersInPlace(normalizedParameters, objectMapper,
+                    filterIds -> toEquipmentIds(filterService.getFilterEquipments(filterIds, runContext.getNetworkUuid(), runContext.getVariantId())),
+                    filterIds -> toEquipmentIds(filterService.getFilterBusIds(filterIds, runContext.getNetworkUuid(), runContext.getVariantId())));
+        } catch (Exception exception) {
+            LOGGER.info("Could not normalize specific parameters for powerElectronicsClusters", exception);
+            return normalizedParameters;
+        }
     }
 
     private static Map<UUID, List<String>> toEquipmentIds(List<FilterEquipments> filterEquipments) {
@@ -104,7 +113,8 @@ public class ShortCircuitService extends AbstractComputationService<ShortCircuit
         ShortCircuitParametersValues parameters = runContext.getParametersUuid() != null
             ? parametersService.getParametersValues(runContext.getParametersUuid())
             : parametersService.getDefaultParametersValues();
-        ShortCircuitPreprocessor.prepareRunParameters(parameters.getCommonParameters(), StringUtils.isNotBlank(runContext.getBusId()));
+        parameters.getCommonParameters().setWithFortescueResult(StringUtils.isNotBlank(runContext.getBusId()));
+        parameters.getCommonParameters().setDetailedReport(false);
 
         Map<String, String> translatedSpecificParameters = deserializeSpecificParameters(parameters.getSpecificParameters(), runContext);
         parameters.setSpecificParameters(translatedSpecificParameters);
